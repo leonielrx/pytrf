@@ -3215,6 +3215,10 @@ class sinex:
             
             # Update station list
             snx.clean_sta()
+
+            # MOD LL - 28/05/26
+            # Update radiosource list
+            snx.clean_rs()
             
     # Delete (reduce) parameters of specified types
     #----------------------------------------------
@@ -3385,7 +3389,7 @@ class sinex:
 
     # Delete (reduce) specified radiosources
     #---------------------------------------
-    def del_rs(snx, iers):
+    def del_rs(snx, iers, keep_const=False):
 
         """
         Delete (reduce) specified radiosources
@@ -3402,7 +3406,7 @@ class sinex:
         ind = ind[ind != -1].tolist()
 
         # And delete them
-        snx.del_ind(ind)
+        snx.del_ind(ind, keep_const)
 
     # Delete (reduce) stations with loosely determined positions in a normal equation
     #--------------------------------------------------------------------------------
@@ -4366,6 +4370,10 @@ class sinex:
             E/N/H WRMS of station position residuals
         snx.wrmsv : array_like
             E/N/H WRMS of station velocity residuals
+        #+ MOD OR 13/02/25
+        snx.wrmsrs : scalar
+           Global WRMS of radiosource position residuals           
+        #-MOD OR
         
         Parameters
         ----------        
@@ -4519,6 +4527,18 @@ class sinex:
             for i in range(3):
                 snx.wrmsx[i] = sqrt(np.sum(snx.v[ix+i]**2/s2[ix+i]) / np.sum(1/s2[ix+i]))
 
+            #+ MOD OR : compute WRMS for radiosources
+            irs = np.intersect1d(snx.irs, isnx)
+            if len(irs) > 0 :
+                
+                # in the following v[irs] : WRMS RA + DE, WRMS RA.cos(DE), WRMS DE
+                if (len(irs) > 0):
+                    snx.wrmsrs = np.zeros(3)
+                    snx.wrmsrs[0] = sqrt((np.sum(snx.v[irs+1]**2/s2[irs+1])+np.sum(((snx.v[irs]*np.cos(mas2rad*snx.x[irs+1]))**2)/((s2[irs])*(np.cos(mas2rad*snx.x[irs+1]))**2)))/(np.sum(1/s2[irs+1])+np.sum(1/(s2[irs]*(np.cos(mas2rad*snx.x[irs+1]))**2))))
+                    snx.wrmsrs[1] = sqrt((np.sum(((snx.v[irs]*np.cos(mas2rad*snx.x[irs+1]))**2)/((s2[irs])*(np.cos(mas2rad*snx.x[irs+1]))**2)))/(np.sum(1/(s2[irs]*(np.cos(mas2rad*snx.x[irs+1]))**2))))
+                    snx.wrmsrs[2] = sqrt((np.sum(snx.v[irs+1]**2/s2[irs+1]))/(np.sum(1/s2[irs+1])))
+            #- MOD OR
+
             # Rotate station velocity residuals to ENH frames and convert them into mm
             iv = np.intersect1d(snx.iv, isnx)
             for i in iv:
@@ -4597,6 +4617,10 @@ class sinex:
                     print('    WRMS vel East       : {0:8.3f} mm/y'.format(snx.wrmsv[0]), file=out)
                     print('    WRMS vel North      : {0:8.3f} mm/y'.format(snx.wrmsv[1]), file=out)
                     print('    WRMS vel Up         : {0:8.3f} mm/y'.format(snx.wrmsv[2]), file=out)
+                if (len(irs) > 0):
+                    print('    WRMS RA + DE        : {0:8.3f} mas'.format(snx.wrmsrs[0]), file=out)
+                    print('    WRMS RA.cos(DE)     : {0:8.3f} mas'.format(snx.wrmsrs[1]), file=out)
+                    print('    WRMS DE             : {0:8.3f} mas'.format(snx.wrmsrs[2]), file=out)
                 print('', file=out)
 
                 # Print estimated parameters and formal errors
@@ -4811,9 +4835,107 @@ class sinex:
 
         return (code, pt, soln)
     
+    # + MOD OR 12/02/2025
+    #get outliers for radiosources
+    #------------------------------------------------------------
+    def get_rs_outliers(snx, thr_raw=None, thr_norm=None, thr_abs_ra=None, thr_abs_dec=None, reject1by1=False, ac=None, quiet=False, out=sys.stdout):
+        
+        """
+        Get list of outliers from Helmert comparison or combination for the radiosource
+
+        Returns
+        -------
+        iers : list
+            List of 4-char IERS name
+
+        Parameters
+        ----------
+        thr_raw : float, optional
+            Multiplicative factor defining thresholds for raw residuals:
+            along each component, threshold = thr_raw * WRMS
+            Default is None.
+        thr_norm : float, optional
+            Threshold for normalized residuals
+        thr_abs_ra, thr_abs_dec: float,optional
+            Absolute threshold for ra and dec radio source position residiuals
+        ac : str, optional
+            AC name to be reported in outliers summary file. Default is None.
+        quiet : bool, optional
+            Whether not to print output messages. Default is False.
+        out : file-like, optional
+            Log file. Default is sys.stdout.
+            
+        """
+        
+        # Print header in log file
+        if not(quiet):
+            print('sinex.get_outliers', file=out)
+            print('------------------', file=out)
+            print('', file=out)
+            
+        # Indices of radiosource position
+        irs= np.array([[i, i+1] for i in snx.irs])
+        
+        # Indices of radiosource position outliers
+        indrs = []
+        if (len(irs) > 0):
+            if (thr_raw):
+                
+                for i in range(2):
+                    indrs.extend(np.nonzero(np.abs(snx.v[irs[:,i]]) > thr_raw*snx.wrmsrs[i+1])[0].tolist())
+                    
+            if (thr_norm):
+                for i in range(2):                    
+                    indrs.extend(np.nonzero(np.abs(snx.vn[irs[:,i]]) > thr_norm)[0].tolist())
+                    
+            if (thr_abs_ra):
+                indrs.extend(np.nonzero(np.abs(snx.v[irs[:,0]]) > thr_abs_ra)[0].tolist())
+            if (thr_abs_dec):
+                indrs.extend(np.nonzero(np.abs(snx.v[irs[:,1]]) > thr_abs_dec)[0].tolist())
+                
+            indrs = list(set(indrs))
+           
+            
+        if len(indrs)>0:
+            if reject1by1 == True:
+                r3D = np.sqrt(snx.vn[irs[indrs,0]]**2 + snx.vn[irs[indrs,1]]**2)
+                indrs = [indrs[np.nonzero(r3D == np.max(r3D))[0][0]]]
+            
+        if (len(indrs) > 0) and not(quiet):
+            print('    Radiosource outliers coordinate residuals', file=out)
+            print('    -----------------------------------------', file=out)
+            print('', file=out)
+            print('                   |   Raw res. [mas]  |  Normalized res.  |', file=out)
+            print('    ---------------|-------------------|-------------------|', file=out)
+            print('     code IERSname |    RA       DE    |    RA       DE    |', file=out)
+            print('    ---------------|-------------------|-------------------|', file=out)
+            
+            for i in indrs:
+                
+                print('     {0.code} {0.iers} | {1[0]:8.3f} {1[1]:8.3f} | {2[0]:8.3f} {2[1]:8.3f} |'.format(snx.param[irs[i,0]], snx.v[irs[i]], snx.vn[irs[i]]), file=out)
+            print('    ---------------|-------------------|-------------------|', file=out)
+            print('', file=out)
+        
+        if (len(indrs) > 0):
+            
+            if not(hasattr(snx, 'staout')):
+                
+                snx.staout = []
+                snx.resout = []
+                
+            snx.staout.extend([snx.param[irs[i,0]].iers for i in indrs])
+            snx.resout.extend([snx.v[irs[i]] for i in indrs])
+            
+        iers = [snx.param[snx.irs[i]].iers for i in indrs] 
+        
+
+
+        return iers
+    #- MOD OR get outliers for radiosources
+    
     # Iterative Helmert comparison between two solutions
     #---------------------------------------------------
-    def compare_iter(snx, ref, helmerts, weighting='full', apply_vf=True, norm_res='approx', thr_raw=None, thr_norm=None,  thr_abs_E=None, thr_abs_N=None, thr_abs_H=None, reject1by1=False, clean_ref=False, ac=None, quiet=False, out=sys.stdout):
+    def compare_iter(snx, ref, helmerts, weighting='full', apply_vf=True, norm_res='approx', thr_raw=None, thr_norm=None,  thr_abs_E=None, thr_abs_N=None, thr_abs_H=None, thr_abs_ra=None,thr_abs_dec=None, reject1by1=False, clean_ref=False, ac=None, quiet=False, out=sys.stdout):
 
         """
         Iterative Helmert comparison between two solutions
@@ -4837,6 +4959,10 @@ class sinex:
             E/N/H WRMS of station position residuals
         snx.wrmsv : array_like
             E/N/H WRMS of station velocity residuals
+        #+MOD OR 13/02
+        snx.wrmsrs : scalar
+            Global WRMS of radiosource position residuals
+        #-MOD OR 13/02    
 
         Besides, sinex.compare_iter rejects outlying stations from either snx or ref
         (depending on parameter clean_ref).
@@ -4873,6 +4999,8 @@ class sinex:
             Threshold for normalized residuals
         thr_abs_E, thr_abs_N, thr_abs_H : float, optional
             Absolute threshold for respectively east, north and up positional residuals 
+        thr_abs_ra, thr_abs_dec : float, optional
+            Absolute threshold for respectively right ascension and declination 
         reject1b1 : bool, optional
             If True, then outliers will be removed one by one.
         clean_ref : bool, optional
@@ -4891,28 +5019,55 @@ class sinex:
         end = False
         while (not(end)):
             
-            # Helmert comparison
-            (T, Q) = snx.compare(ref, helmerts, weighting, apply_vf, norm_res, quiet, out)
-            
-            # If Helmert comparison went well,
-            if (T is not None):
-            
-                # Get outlier list
-                (code, pt, soln) = snx.get_outliers(thr_raw, thr_norm, thr_abs_E, thr_abs_N, thr_abs_H, reject1by1 , ac, quiet, out)
+            if not 'A' in helmerts: ##+MOD OR : add comp between 2 CRF
+                # Helmert comparison
+                (T, Q) = snx.compare(ref, helmerts, weighting, apply_vf, norm_res, quiet, out)
                 
-                # If any outliers,
-                if (len(code) > 0):
+                # If Helmert comparison went well,
+                if (T is not None):
+                
+                    # Get outlier list
+                    (code, pt, soln) = snx.get_outliers(thr_raw, thr_norm, thr_abs_E, thr_abs_N, thr_abs_H, reject1by1 , ac, quiet, out)
                     
-                    # Remove them either from snx or ref
-                    if (clean_ref):
-                        ref.del_sta(code, pt, soln)
-                    else:
-                        snx.del_sta(code, pt, soln)
-                
-                # Else, we're done.
-                else:
-                    end = True
+                    # If any outliers,
+                    if (len(code) > 0):
                         
+                        # Remove them either from snx or ref
+                        if (clean_ref):
+                            ref.del_sta(code, pt, soln)
+                        else:
+                            snx.del_sta(code, pt, soln)
+                    
+                    # Else, we're done.
+                    else:
+                        end = True
+                        
+            
+            ## + MOD OR 12/02/2025 : add CRF comparison
+            if 'A' in helmerts:
+
+                # Helmert comparison
+                (T, Q) = snx.compare(ref, helmerts, weighting, apply_vf, norm_res, quiet, out)
+
+                # If Helmert comparison went well,
+                if (T is not None):
+
+                    # Get rs outliers list
+                    iers = snx.get_rs_outliers(thr_raw, thr_norm,thr_abs_ra ,thr_abs_dec, reject1by1, ac, quiet, out)
+
+                    # Delete the radiosource outliers
+                    if len(iers) > 0:
+                                    
+                        if (clean_ref):
+                            ref.del_rs(iers)
+                        else:
+                            snx.del_rs(iers)
+    
+            
+                    # Else, we're done.
+                    else:
+                        end = True
+
             # Else, we're done.
             else:
                 end = True

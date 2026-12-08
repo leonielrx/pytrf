@@ -7191,6 +7191,12 @@ class model:
             Log file. Default is sys.stdout.
 
         """
+        ### + MOD - LL : add log file with print during the different iterations
+
+        if not(quiet):
+            print('', file=out)                     ### + MOD - LL
+            print('ts.model.fit_iter', file=out)    ### + MOD - LL
+            print('------------', file=out)         ### + MOD - LL
         
         try:
         
@@ -7200,12 +7206,29 @@ class model:
             while (not(end)):
                 i += 1
                 
+                if not(quiet):
+                    print('', file=out)                     ### + MOD - LL
+                    print('#################', file=out)    ### + MOD - LL
+                    print(f'Iteration {i}', file=out)       ### + MOD - LL
+                    print('#################', file=out)    ### + MOD - LL
+                    print('', file=out)                     ### + MOD - LL
+               
                 # De-activate initial LS fit of noise parameters if we're after the 1st iteration
                 if (i > 1):
                     prefit_b = False
+
+                if not(quiet):
+                    print('', file=out)                                               ### + MOD - LL
+                    print('TS SIZE (before fit): ', len(m.r.t), file=out)             ### + MOD - LL
+                    print('', file=out)                                               ### + MOD - LL
                 
                 # Fit model
                 m.fit(estimator=estimator, method=method, prefit_x=prefit_x, prefit_b=prefit_b, use_mmas=use_mmas, hessian=hessian, fr=fr, finalize=finalize, quiet=quiet, verbose=verbose, out=out)
+                
+                if not(quiet):
+                    print('', file=out)                                              ### + MOD - LL
+                    print('TS SIZE (after fit): ', len(m.r.t), file=out)             ### + MOD - LL
+                    print('', file=out)                                              ### + MOD - LL
                 
                 # If necessary, compute approximate normalized residuals and WRMS assuming VW only
                 # (This should be removed!)
@@ -7240,6 +7263,14 @@ class model:
                 if (thr_abs is not None):
                     for d in range(m.nd):
                         ind += np.nonzero(np.abs(m[d].v) > thr_abs[d])[0].tolist()
+
+                if not(quiet):
+                    print('', file=out)                              ### + MOD - LL
+                    print(f'Deleted outliers : ', file=out)          ### + MOD - LL
+                    print('------------', file=out)                  ### + MOD - LL
+                    print('idx outliers: ', ind, file=out)           ### + MOD - LL
+                    print('date outliers: ', m.r.t[ind], file=out)   ### + MOD - LL
+                    print('', file=out)                              ### + MOD - LL
 
                 ind = list(set(ind))
                 

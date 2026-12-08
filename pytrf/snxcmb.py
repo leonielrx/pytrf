@@ -323,6 +323,8 @@ def combine(inputs, tref, solns=None, check_solns=True, psd=None, set_vel=False,
             nt += 1
         if ('T' in sol.params):
             nt += 3
+
+        ##MOD LL - add 3 rotations for A, nt+=3
                         
         # If the number of parameters in current input solution is less than the number of
         # transformation parameters to be estimated, skip current input solution.
@@ -1224,6 +1226,30 @@ def combine(inputs, tref, solns=None, check_solns=True, psd=None, set_vel=False,
             sol.wrms *= 1000
             sol.sigm *= 1000
 
+            #+ MOD OR 23/04/25
+            #WRMS for radiosources
+            # in the following v[irs] (eg. RA) is multiplied by cos(DE)
+            # Indices of radisources coordinates
+            # indrs = np.nonzero(sol.v[snx.irs])[0]
+            # irs = np.array([snx.irs[i] for i in indrs])
+
+            # If rs il solutions
+            irsx = np.array([[i, i+1] for i in snx.irs])
+            if (irsx.size > 0):
+                
+                # irsx= np.array([[i, i+1] for i in snx.irs])
+                # Compute WRMS of radisource residuals and median formal errors
+                sol.wrmsrs = np.zeros(3)
+                sol.sigmrs= np.zeros(2)
+                
+                sol.wrmsrs[0] = sqrt((np.sum(((sol.v[irsx[:,0]]*np.cos(mas2rad*snx.x[irsx[:,1]]))**2)/((s2[irsx[:,0]])*(np.cos(mas2rad*snx.x[irsx[:,1]]))**2)))/(np.sum(1/(s2[irsx[:,0]]*(np.cos(mas2rad*snx.x[irsx[:,1]]))**2))))
+                sol.wrmsrs[1] = sqrt((np.sum(sol.v[irsx[:,1]]**2/s2[irsx[:,1]]))/(np.sum(1/s2[irsx[:,1]])))
+                sol.wrmsrs[2] = sqrt((np.sum(sol.v[irsx[:,1]]**2/s2[irsx[:,1]])+np.sum(((sol.v[irsx[:,0]]*np.cos(mas2rad*snx.x[irsx[:,1]]))**2)/((s2[irsx[:,0]])*(np.cos(mas2rad*snx.x[irsx[:,1]]))**2)))/(np.sum(1/s2[irsx[:,1]])+np.sum(1/(s2[irsx[:,0]]*(np.cos(mas2rad*snx.x[irsx[:,1]]))**2))))
+
+                sol.sigmrs[0] = np.median(np.sqrt(s2[irsx[:,0]]*(np.cos(mas2rad*snx.x[irsx[:,1]]))))
+                sol.sigmrs[1] = np.median(np.sqrt(s2[irsx[:,1]]))    
+            #- MOD OR 23/04/25
+
             # Make room if needed
             if not(store_inputs):
                 del sol.snx
@@ -1297,6 +1323,19 @@ def combine(inputs, tref, solns=None, check_solns=True, psd=None, set_vel=False,
                 print('#        {0} |     Solution skipped because of too few parameters.     |'.format(name), file=out)
             else:
                 print('         {0} | {1[0]:8.3f} {1[1]:8.3f} {1[2]:8.3f} | {2[0]:8.3f} {2[1]:8.3f} {2[2]:8.3f} |'.format(name, sol.wrms, sol.sigm), file=out)
+        print('        ------|----------------------------|----------------------------|', file=out)
+        ## +MOD OR 24/04/25
+        if (irsx.size > 0):
+            print('              |         WRMS [mas]              |   median sigma [mas]  |', file=out)
+            print('         sol_ | Ra______ Dec______  BOTH______ | Ra_______  Dec______ |', file=out)
+            print('        ------|----------------------------    |----------------------|', file=out)
+            for isol in range(len(inputs)):
+                sol = inputs[isol]
+                name = '{0:4}'.format(sol.name)[:4]
+                print('         {0} | {1[0]:8.3f}  |{1[1]:8.3f}  |{1[2]:8.3f} | {2[0]:8.3f}  |{2[1]:8.3f}  | '.format(name, sol.wrmsrs,sol.sigmrs), file=out)
+            print('        ------|--------------------------------|----------------------|', file=out)
+            print('', file=out)
+        ## -MOD OR 24/04/25
         print('        ------|----------------------------|----------------------------|', file=out)
         print('', file=out)
 
