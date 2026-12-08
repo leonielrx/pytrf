@@ -43,6 +43,10 @@ from .date import date
 from .sinex import sinex
 from .erp import erp
 
+## + MOD LL - 22/06/26
+from .GENsinex import GENsinex
+## - MOD LL - 22/06/26
+
 # Import pytrf modules
 from . import config
 from . import const

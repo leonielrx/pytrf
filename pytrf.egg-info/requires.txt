@@ -1,0 +1,11 @@
+tqdm
+pyyaml
+platformdirs
+numpy
+scipy
+networkx
+astropy
+matplotlib
+cartopy
+pdoc3
+geopandas
