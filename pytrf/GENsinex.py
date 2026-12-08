@@ -96,7 +96,9 @@ class GENsinex(sinex):
 
         ----------- AJOUT ----------- ##à voir si on les garde/ modifie
         r0_tdd   : Associated date for each r0 position/velocity, in decimal day
+        r0_tsnx  : Associated date for each r0 position/velocity, in tsnx date format
         C_tdd    : Associated date for each partial derivate, in decimal day
+        C_tsnx   : Associated date for each partial derivate, in tsnx date format
 
     Each GENsinex instance inherite the methods from the sinex class, but also has specific ones :
 
@@ -200,10 +202,12 @@ class GENsinex(sinex):
         GENsnx.r0        = None ##array (n,6) : X, Y, Z, VX, VY, VZ
         GENsnx.r0_reft   = None
         GENsnx.r0_tdd    = None
+        GENsnx.r0_tsnx   = None
 
         GENsnx.C      = None
         GENsnx.C_reft = None
         GENsnx.C_tdd  = None
+        GENsnx.C_tsnx = None
         GENsnx.H      = None
         
     # Copy GENsinex instance
@@ -311,9 +315,11 @@ class GENsinex(sinex):
         GENsnx2.r0        = GENsnx.r0.copy()
         GENsnx2.r0_reft   = GENsnx.r0_reft.copy()
         GENsnx2.r0_tdd    = GENsnx.r0_tdd.copy()
+        GENsnx2.r0_tsnx   = GENsnx.r0_tsnx.copy()
         GENsnx2.C         = GENsnx.C.copy()
         GENsnx2.C_reft    = GENsnx.C_reft.copy()
         GENsnx2.C_tdd     = GENsnx.C_tdd.copy()
+        GENsnx2.C_tsnx    = GENsnx.C_tsnx.copy()
         GENsnx2.H         = GENsnx.H.copy()
         GENsnx2.iorbp     = GENsnx.iorbp.copy()
 
@@ -408,7 +414,7 @@ class GENsinex(sinex):
 
         Parameters
         ----------
-        GENsnx : GENsinew instance
+        GENsnx : GENsinex instance
 
         """
 
@@ -448,6 +454,67 @@ class GENsinex(sinex):
 
         ##Positions r0 + delta r
         GENsnx.orb_pos = GENsnx.r0[:, :3] + dr
+
+
+    # Transform NEQ from orbital parameters to positions
+    #-------------------------------------------------------
+    def Npp2Nrr(GENsnx):
+        """
+        Transform NEQ from orbital parameters to satellite positions 
+        Step 1 combination method (Hugentobler et al.)
+        
+        Parameters
+        ----------
+        GENsnx: GENsnx instance
+
+        Returns
+        -------
+        snx_Nrr : GENsinex instance
+
+        """
+
+        # Copy sinex instance
+        snx_Nrr = GENsnx.copy()
+
+        # Check if H matrix is computed
+        if snx_Nrr.H is None:
+            snx_Nrr.compute_H()
+
+        # Order parameters to get orbital parameters first
+        snx_Nrr.set_orbp()
+
+        # Transform NEQ
+        nnop = np.shape(snx_Nrr.N)[0] - np.shape(snx_Nrr.orb_param)[0] ##total numb. of param - numb. orbital param = numb. of non orbital param
+        In   = np.eye(nnop)
+
+        snx_Nrr.N = block_diag(snx_Nrr.H.T, In)@snx_Nrr.N@block_diag(snx_Nrr.H, In) ##Npp to Nrr, parameters to positions
+        snx_Nrr.b = block_diag(snx_Nrr.H.T, In)@snx_Nrr.b
+
+        # Set and order new parameters - create a parameter for each new satellite position
+        npos = np.shape(snx_Nrr.C)[0] ## number of positions
+        spos = []
+        comp = ['X', 'Y', 'Z']
+
+        for i, tpos in enumerate(snx_Nrr.C_tsnx): ##we create a position parameter object for each component position and for each date of the orbit
+            r = record()
+            r.code  = '----'
+            r.type  = f'SPOS-{comp[i % 3]}'
+            r.pt    = 'A '
+            r.soln  = '----'
+            r.tref  = tpos
+            r.unit  = 'm   '
+            r.const = '2'
+
+            spos.append(r)
+
+        # Order new parameters regarding the previous ones
+        nop   = len(snx_Nrr.iorbp) ##number of orbital parameters
+        param = snx_Nrr.param[nop:] ##other parameters
+
+        snx_Nrr.param = spos + param
+        snx_Nrr.set_par_ind()
+
+        return snx_Nrr
 
     # Orbite transformation
     #-------------------------------------
