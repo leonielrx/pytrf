@@ -347,11 +347,44 @@ class GENsinex(sinex):
         if (GENsnx.npar > 0):
             types = np.array([p.type for p in GENsnx.param])
             GENsnx.iorbp = np.nonzero(np.char.startswith(types, "OP"))[0].tolist() ##type for orbital parameter : OPXXXX, with XXXX name of the satellite
-            GENsnx.ispos = np.nonzero(np.char.startswith(types, "SPOS"))[0].tolist() ##SPOS-X, SPOS-Y, SPOS-Z
+            GENsnx.ispos = np.nonzero(np.char.startswith(types, "SP"))[0].tolist() ##SPOS-X, SPOS-Y, SPOS-Z
 
         else:
             GENsnx.iorbp = []
             GENsnx.ispos = []
+
+
+    # Set indices of parameter categories
+    #------------------------------------
+    def get_common_par(GENsnx, ref):
+
+        """
+        Get indices of common parameters between two solutions
+        over-writting previous function for sinex instance to get common orbital elements or satellite position
+
+        Parameters
+        ----------
+        GENsnx : GENsinew instance
+
+        """
+        
+        # Get list from the fonction in the sinex class
+        isnx, iref = super().get_common_par()
+
+        # Common orbital parameters
+        isnx.append(GENsnx.iorbp)
+        iref.append(ref.ixpo[j])
+        
+        # Common X-pole rates
+        ksnx = [p.tref for p in [snx.param[i] for i in snx.ixpor]]
+        kref = [p.tref for p in [ref.param[i] for i in ref.ixpor]]
+        for i in range(len(ksnx)):
+            if (ksnx[i] in kref):
+                j = kref.index(ksnx[i])
+                isnx.append(snx.ixpor[i])
+                iref.append(ref.ixpor[j])
+
+
 
     # Set orbital parameters
     #------------------------------------
@@ -432,6 +465,7 @@ class GENsinex(sinex):
     #     """
 
     #     pass
+    
 
     # Compute orbite tabular positions
     #-------------------------------------
@@ -473,8 +507,9 @@ class GENsinex(sinex):
 
         """
 
-        # Copy sinex instance
+        # Get order of different elements
         snx_Nrr = GENsnx.copy()
+        snx_Nrr.set_par_ind()
 
         # Check if H matrix is computed
         if snx_Nrr.H is None:
@@ -484,11 +519,15 @@ class GENsinex(sinex):
         snx_Nrr.set_orbp()
 
         # Transform NEQ
-        nnop = np.shape(snx_Nrr.N)[0] - np.shape(snx_Nrr.orb_param)[0] ##total numb. of param - numb. orbital param = numb. of non orbital param
+        nop  = len(snx_Nrr.iorbp) ##number of orbital parameters
+        nnop = snx_Nrr.npar - nop ##total numb. of param - numb. orbital param = numb. of non orbital param
         In   = np.eye(nnop)
 
         snx_Nrr.N = block_diag(snx_Nrr.H.T, In)@snx_Nrr.N@block_diag(snx_Nrr.H, In) ##Npp to Nrr, parameters to positions
         snx_Nrr.b = block_diag(snx_Nrr.H.T, In)@snx_Nrr.b
+
+        # Set prior vector : change prior of orbit parameters to prior satellite position
+        snx_Nrr.x0 = np.concatenate([snx_Nrr.r0[:, :3].flatten(order='C'), snx_Nrr.x0[-nnop:]])
 
         # Set and order new parameters - create a parameter for each new satellite position
         npos = np.shape(snx_Nrr.C)[0] ## number of positions
@@ -497,8 +536,8 @@ class GENsinex(sinex):
 
         for i, tpos in enumerate(snx_Nrr.C_tsnx): ##we create a position parameter object for each component position and for each date of the orbit
             r = record()
-            r.code  = '----'
-            r.type  = f'SPOS-{comp[i % 3]}'
+            r.type  = f'SP{snx_Nrr.sat}'
+            r.code  = f'SP-{comp[i % 3]}'
             r.pt    = 'A '
             r.soln  = '----'
             r.tref  = tpos
@@ -508,11 +547,13 @@ class GENsinex(sinex):
             spos.append(r)
 
         # Order new parameters regarding the previous ones
-        nop   = len(snx_Nrr.iorbp) ##number of orbital parameters
         param = snx_Nrr.param[nop:] ##other parameters
 
         snx_Nrr.param = spos + param
         snx_Nrr.set_par_ind()
+
+        # Update number of parameters 
+        snx_Nrr.npar = npos + nnop
 
         return snx_Nrr
 
