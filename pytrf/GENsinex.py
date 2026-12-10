@@ -372,18 +372,27 @@ class GENsinex(sinex):
         isnx, iref = super().get_common_par()
 
         # Common orbital parameters
-        isnx.append(GENsnx.iorbp)
-        iref.append(ref.ixpo[j])
-        
-        # Common X-pole rates
-        ksnx = [p.tref for p in [snx.param[i] for i in snx.ixpor]]
-        kref = [p.tref for p in [ref.param[i] for i in ref.ixpor]]
+        ksnx = [p.code+p.type+p.tref for p in [GENsnx.param[i] for i in GENsnx.iorbp]] ##type to get common satellite
+        kref = [p.code+p.type+p.tref for p in [ref.param[i] for i in ref.iorbp]]
+
         for i in range(len(ksnx)):
             if (ksnx[i] in kref):
                 j = kref.index(ksnx[i])
-                isnx.append(snx.ixpor[i])
-                iref.append(ref.ixpor[j])
+                isnx.append(GENsnx.iorbp[i])
+                iref.append(ref.iorbp[j])
 
+        # Common orbital parameters
+        ksnx = [p.code+p.type+p.tref for p in [GENsnx.param[i] for i in GENsnx.ipos]] ##type to get common satellite
+        kref = [p.code+p.type+p.tref for p in [ref.param[i] for i in ref.ipos]]
+
+        for i in range(len(ksnx)):
+            if (ksnx[i] in kref):
+                j = kref.index(ksnx[i])
+                isnx.append(GENsnx.ipos[i])
+                iref.append(ref.ipos[j])
+
+
+        return (isnx, iref)
 
 
     # Set orbital parameters
