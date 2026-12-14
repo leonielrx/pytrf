@@ -56,3 +56,7 @@ from . import io
 from . import igs
 from . import ts
 from . import snxcmb
+
+## + MOD LL - 11/12/26
+from . import GENsnx_cmb
+## - MOD LL - 11/12/26

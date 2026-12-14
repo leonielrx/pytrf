@@ -209,6 +209,9 @@ class GENsinex(sinex):
         GENsnx.C_tdd  = None
         GENsnx.C_tsnx = None
         GENsnx.H      = None
+
+        GENsnx.iorbp = []
+        GENsnx.ispos = []
         
     # Copy GENsinex instance
     #----------------------------
@@ -322,6 +325,7 @@ class GENsinex(sinex):
         GENsnx2.C_tsnx    = GENsnx.C_tsnx.copy()
         GENsnx2.H         = GENsnx.H.copy()
         GENsnx2.iorbp     = GENsnx.iorbp.copy()
+        GENsnx2.ispos     = GENsnx.ispos.copy()
 
 
         return GENsnx2
@@ -369,7 +373,7 @@ class GENsinex(sinex):
         """
         
         # Get list from the fonction in the sinex class
-        isnx, iref = super().get_common_par()
+        isnx, iref = super().get_common_par(ref)
 
         # Common orbital parameters
         ksnx = [p.code+p.type+p.tref for p in [GENsnx.param[i] for i in GENsnx.iorbp]] ##type to get common satellite
@@ -382,15 +386,17 @@ class GENsinex(sinex):
                 iref.append(ref.iorbp[j])
 
         # Common orbital parameters
-        ksnx = [p.code+p.type+p.tref for p in [GENsnx.param[i] for i in GENsnx.ipos]] ##type to get common satellite
-        kref = [p.code+p.type+p.tref for p in [ref.param[i] for i in ref.ipos]]
+        ksnx = [p.code+p.type+p.tref for p in [GENsnx.param[i] for i in GENsnx.ispos]] ##type to get common satellite
+        kref = [p.code+p.type+p.tref for p in [ref.param[i] for i in ref.ispos]]
 
         for i in range(len(ksnx)):
             if (ksnx[i] in kref):
                 j = kref.index(ksnx[i])
-                isnx.append(GENsnx.ipos[i])
-                iref.append(ref.ipos[j])
+                isnx.append(GENsnx.ispos[i])
+                iref.append(ref.ispos[j])
 
+        isnx.sort()
+        iref.sort()
 
         return (isnx, iref)
 
