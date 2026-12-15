@@ -86,7 +86,7 @@ class GENsinex(sinex):
         sat      : Satellite informations
         sat_id   : Id of the satellite (GINS)
         orb_param: List of orbital parameters (type)
-        orb_pos  : Array of satellite position (n lines and 3 columns X Y Z)
+        sat_pos  : Array of satellite position (n lines and 3 columns X Y Z)
         r0       : A priori orbite positions ; orbite positions are not estimated in the solution, then a priori positions are not contained in the x0 vector
         r0_reft  : Reference time associated to r0
         C        : Matrix of partial derivatives arising from the variational equations 
@@ -193,11 +193,12 @@ class GENsinex(sinex):
         """
 
         super().__init__()  # initialise les attributs de la mère
+
+        GENsnx.orb_param = None
+        GENsnx.sat_pos   = None
         
         GENsnx.sat       = None
         GENsnx.sat_id    = None
-        GENsnx.orb_param = None
-        GENsnx.orb_pos   = None
 
         GENsnx.r0        = None ##array (n,6) : X, Y, Z, VX, VY, VZ
         GENsnx.r0_reft   = None
@@ -210,8 +211,8 @@ class GENsinex(sinex):
         GENsnx.C_tsnx = None
         GENsnx.H      = None
 
-        GENsnx.iorbp = []
-        GENsnx.ispos = []
+        GENsnx.iorbp     = []
+        GENsnx.ispos     = []
         
     # Copy GENsinex instance
     #----------------------------
@@ -260,6 +261,9 @@ class GENsinex(sinex):
         # Copy lists of stations, radiosources, ground antenna PCOs and parameters
         GENsnx2.sta = copy.deepcopy(GENsnx.sta)
         GENsnx2.rs = copy.deepcopy(GENsnx.rs)
+        GENsnx2.sat = copy.deepcopy(GENsnx.sat) ##MOD-LL
+        GENsnx2.sat_id = copy.deepcopy(GENsnx.sat_id) ##MOD-LL
+        GENsnx2.orb_param = copy.deepcopy(GENsnx.orb_param) ##MOD-LL
         GENsnx2.gpspco = copy.deepcopy(GENsnx.gpspco)
         GENsnx2.galpco = copy.deepcopy(GENsnx.galpco)
         GENsnx2.param = copy.deepcopy(GENsnx.param)
@@ -277,6 +281,22 @@ class GENsinex(sinex):
             GENsnx2.Q = copy.deepcopy(GENsnx.Q)
             GENsnx2.b = copy.deepcopy(GENsnx.b)
             GENsnx2.N = copy.deepcopy(GENsnx.N)
+
+        # Copy elements relative to Urs method if needed ##MOD-LL
+        if not('orbital elements' in dont_copy): ##MOD-LL
+            GENsnx2.C = copy.deepcopy(GENsnx.C) ##MOD-LL
+            GENsnx2.C_reft = copy.deepcopy(GENsnx.C_reft) ##MOD-LL
+            GENsnx2.C_tdd  = copy.deepcopy(GENsnx.C_tdd)  ##MOD-LL
+            GENsnx2.C_tsnx = copy.deepcopy(GENsnx.C_tsnx) ##MOD-LL
+
+            GENsnx2.H = copy.deepcopy(GENsnx.H) ##MOD-LL
+            
+            GENsnx2.r0        = copy.deepcopy(GENsnx.r0) ##MOD-LL
+            GENsnx2.r0_reft   = copy.deepcopy(GENsnx.r0_reft) ##MOD-LL
+            GENsnx2.r0_tdd    = copy.deepcopy(GENsnx.r0_tdd) ##MOD-LL
+            GENsnx2.r0_tsnx   = copy.deepcopy(GENsnx.r0_tsnx) ##MOD-LL
+
+            GENsnx2.sat_pos   = copy.deepcopy(GENsnx.sat_pos) ##MOD-LL
 
         # Copy statistics
         GENsnx2.stats = GENsnx.stats
@@ -309,23 +329,8 @@ class GENsinex(sinex):
         GENsnx2.idS = GENsnx.idS.copy()
         GENsnx2.idT = GENsnx.idT.copy()
         GENsnx2.idtrans = GENsnx.idtrans.copy()
-
-        ##specific GENESIS features
-        GENsnx2.sat       = GENsnx.sat
-        GENsnx2.sat_id    = GENsnx.sat_id
-        GENsnx2.orb_param = GENsnx.orb_param.copy()
-        # GENsnx2.pos_sat   = GENsnx.pos_sat.copy()
-        GENsnx2.r0        = GENsnx.r0.copy()
-        GENsnx2.r0_reft   = GENsnx.r0_reft.copy()
-        GENsnx2.r0_tdd    = GENsnx.r0_tdd.copy()
-        GENsnx2.r0_tsnx   = GENsnx.r0_tsnx.copy()
-        GENsnx2.C         = GENsnx.C.copy()
-        GENsnx2.C_reft    = GENsnx.C_reft.copy()
-        GENsnx2.C_tdd     = GENsnx.C_tdd.copy()
-        GENsnx2.C_tsnx    = GENsnx.C_tsnx.copy()
-        GENsnx2.H         = GENsnx.H.copy()
-        GENsnx2.iorbp     = GENsnx.iorbp.copy()
-        GENsnx2.ispos     = GENsnx.ispos.copy()
+        GENsnx2.iorbp = GENsnx.iorbp.copy() ##MOD-LL
+        GENsnx2.ispos = GENsnx.ispos.copy() ##MOD-LL
 
 
         return GENsnx2
@@ -385,7 +390,7 @@ class GENsinex(sinex):
                 isnx.append(GENsnx.iorbp[i])
                 iref.append(ref.iorbp[j])
 
-        # Common orbital parameters
+        # Common satellite positions
         ksnx = [p.code+p.type+p.tref for p in [GENsnx.param[i] for i in GENsnx.ispos]] ##type to get common satellite
         kref = [p.code+p.type+p.tref for p in [ref.param[i] for i in ref.ispos]]
 
@@ -421,6 +426,59 @@ class GENsinex(sinex):
         # Set new index
         diff1d    = np.setdiff1d(np.arange(npar), iorbp)
         new_idx   = np.concatenate([iorbp, diff1d])
+
+        # Reorganize parameters and normal equation
+        if GENsnx.param is not None:
+            GENsnx.param = [GENsnx.param[i] for i in new_idx]
+
+        if GENsnx.N is not None: 
+            GENsnx.N  = GENsnx.N[np.ix_(new_idx, new_idx)]
+
+        if GENsnx.Nc is not None: 
+            GENsnx.Nc  = GENsnx.Nc[np.ix_(new_idx, new_idx)]
+
+        if GENsnx.Q is not None: 
+            GENsnx.Q  = GENsnx.Q[np.ix_(new_idx, new_idx)]
+
+        if GENsnx.b is not None:
+            GENsnx.b  = GENsnx.b[new_idx]
+
+        if GENsnx.x0 is not None:
+            GENsnx.x0  = GENsnx.x0[new_idx]
+
+        if GENsnx.sig0 is not None:
+            GENsnx.sig0  = GENsnx.sig0[new_idx]
+
+        if GENsnx.x is not None:
+            GENsnx.x  = GENsnx.x[new_idx]
+
+        if GENsnx.sig is not None:
+            GENsnx.sig  = GENsnx.sig[new_idx]
+
+        # Set all index
+        GENsnx.set_par_ind()
+
+
+    # Set satellite positions
+    #------------------------------------
+    def set_spos(GENsnx):
+
+        """
+        Reorganize the different parameters to put satellite positions first
+
+        Parameters
+        ----------
+        GENsnx : GENsinew instance
+
+        """
+
+        # Get orbital parameters index
+        npar  = GENsnx.npar
+        ispos = GENsnx.ispos 
+
+        # Set new index
+        diff1d    = np.setdiff1d(np.arange(npar), ispos)
+        new_idx   = np.concatenate([ispos, diff1d])
 
         # Reorganize parameters and normal equation
         if GENsnx.param is not None:
@@ -502,7 +560,7 @@ class GENsinex(sinex):
         dr = (GENsnx.C@dp).reshape(-1, 3) ##on veut bien X Y et Z sur les trois colonnes
 
         ##Positions r0 + delta r
-        GENsnx.orb_pos = GENsnx.r0[:, :3] + dr
+        GENsnx.sat_pos = GENsnx.r0[:, :3] + dr
 
 
     # Transform NEQ from orbital parameters to positions
@@ -532,6 +590,7 @@ class GENsinex(sinex):
 
         # Order parameters to get orbital parameters first
         snx_Nrr.set_orbp()
+        snx_Nrr.set_par_ind()
 
         # Transform NEQ
         nop  = len(snx_Nrr.iorbp) ##number of orbital parameters
@@ -571,80 +630,152 @@ class GENsinex(sinex):
         snx_Nrr.npar = npos + nnop
 
         return snx_Nrr
+    
 
-    # Orbite transformation
-    #-------------------------------------
-    def orb_transfo(GENsnx, GENref):
+    # Transform NEQ from positions to orbital parameters
+    #-------------------------------------------------------
+    def Nrr2Npp(GENsnx, snxref):
         """
-        Transform NEQ from on orbital parametrization (param GENsnx) to another (GENref)
+        Transform NEQ from satellite positions to orbital parameters 
+        Step 3 combination method (Hugentobler et al.)
+        
+        Parameters
+        ----------
+        GENsnx: GENsnx instance
 
         Returns
         -------
-        Return a new sinex instance with parameters transformation at Normal Equation Level
-        
+        snx_Npp : GENsinex instance
 
-        Parameters
-        ----------
-        GENsnx: GENsinex instance, orbital parameters to transform
-        GENref: GENsinex instance, reference parametrization; be carefull to choose a good reference
         """
 
-        ##Check if H matrix is already computed
-        if GENsnx.H is None:
-            GENsnx.compute_H()
+        # Get order of different elements
+        snx_Npp = GENsnx.copy()
+        snx_Npp.set_par_ind()
 
-        GENnew = GENsnx.copy() ##we create a new sinex instance for the modification
+        # Get C matrix and prior orbit parameters from reference solution/sinex
+        iref = snxref.iorbp
+        if iref is not None and snxref.C is not None : 
+            C       = snxref.C
+            orbp_x0 = snxref.x0[iref] ##prior
+            orbp_pa = [snxref.param[i] for i in iref] ##full parameter information
 
-        #####STEP 1 : orbital parameters > satellite positions#####
-        ##block In to keep non orbital parameters unchange
-        nnop = np.shape(GENnew.N)[0] - np.shape(GENnew.orb_param)[0] ##total numb. of param - numb. orbital param = numb. of non orbital param
+
+        else : 
+            print('WARNING: choose a reference with orbital parameters')
+            return None
+
+        # Order parameters to get satellite positions first
+        snx_Npp.set_spos()
+        snx_Npp.set_par_ind()
+
+        # Transform NEQ
+        npos = len(snx_Npp.ispos) ##number of satellite position
+        nnop = snx_Npp.npar - npos ##total numb. of param - numb. satellite pos. = numb. of non orbital param
         In   = np.eye(nnop)
 
-        GENnew.N = block_diag(GENnew.H.T, In)@GENnew.N@block_diag(GENnew.H, In) ##Npp to Nrr, parameters to positions
-        GENnew.b = block_diag(GENnew.H.T, In)@GENnew.b
+        snx_Npp.N = block_diag(C.T, In)@snx_Npp.N@block_diag(C, In) ##Npp to Nrr, parameters to positions
+        snx_Npp.b = block_diag(C.T, In)@snx_Npp.b
 
-        #####STEP 2 : change a priori orbit position to the reference prior (GENref)#####
-        dr0 = GENnew.r0[:, :3] - GENref.r0[:, :3] ##diff apriori
-        dr0 = dr0.flatten(order='C')
+        # Set prior vector : change prior of orbit parameters to prior satellite position
+        snx_Npp.x0 = np.concatenate([orbp_x0, snx_Npp.x0[-nnop:]])
 
-        dx0 = np.zeros(np.shape(GENnew.N)[0])
-        dx0[GENnew.iorbp[0]:GENnew.iorbp[0]+len(dr0)] = dr0
-        GENnew.b += np.dot(GENnew.N, dx0) #GENnew.b + GENnew.N @(dx0.reshape(-1,1))
+        # Set and order new parameters - create a parameter for each new satellite position
+        snx_Npp.param = orbp_pa + snx_Npp.param[-nnop:]
 
-        #####STEP 3 : satellite positions > orbital parameters, using C matrix of reference sinew (GENref)#####
-        GENnew.N = block_diag(GENref.C.T, In)@GENnew.N@block_diag(GENref.C, In) ##orbite positions to new orbital parameters
-        GENnew.b = block_diag(GENref.C.T, In)@GENnew.b
+        # Set index of new parameters
+        snx_Npp.set_par_ind()
 
-        #####Final STEP : set index, orbital elements, change r0...####
-        ##set a priori orbital positions
-        GENnew.r0 = GENref.r0
+        # Update number of parameters 
+        snx_Npp.npar = np.shape(C)[1] + nnop
 
-        ##set new parameters names
-        innop = np.setdiff1d(np.arange(len(GENnew.x0)), np.array(GENnew.iorbp)) ##index of non orbital parameters
+        # Update orbital elements : C and r0
+        snx_Npp.C      = copy.deepcopy(snxref.C)
+        snx_Npp.C_reft = copy.deepcopy(snxref.C_reft)
+        snx_Npp.C_tdd  = copy.deepcopy(snxref.C_tdd)
+        snx_Npp.C_tsnx = copy.deepcopy(snxref.C_tsnx)
 
-        newp = [GENref.param[i] for i in GENref.iorbp] ##new orbital parameters
-        oldp = [GENnew.param[i] for i in innop]        ##keep previous non orbital parameters
-        GENnew.param = newp + oldp
+        snx_Npp.r0      = copy.deepcopy(snxref.r0)
+        snx_Npp.r0_reft = copy.deepcopy(snxref.r0_reft)
+        snx_Npp.r0_tdd  = copy.deepcopy(snxref.r0_tdd)
+        snx_Npp.r0_tsnx = copy.deepcopy(snxref.r0_tsnx)
 
-        ##set new index
-        GENnew.set_par_ind()
+        return snx_Npp
 
-        ##change prior vector (change prior of new orbital elements)
-        new_x0 = GENref.x0[GENref.iorbp]
-        old_x0 = GENnew.x0[innop]
-        GENnew.x0 = np.concatenate((new_x0, old_x0))
 
-        ##change C matrix
-        GENnew.C = GENref.C
+    # # Orbite transformation
+    # #-------------------------------------
+    # def orb_transfo(GENsnx, GENref):
+    #     """
+    #     Transform NEQ from on orbital parametrization (param GENsnx) to another (GENref)
 
-        ##reset constrain matrix
-        GENnew.Nc = np.zeros(np.shape(GENnew.N))
+    #     Returns
+    #     -------
+    #     Return a new sinex instance with parameters transformation at Normal Equation Level
+        
 
-        ##number of parameters
-        GENnew.npar = np.shape(GENnew.N)[0]
-        GENnew.orb_param = GENref.orb_param ##new parametrization is given by the reference
+    #     Parameters
+    #     ----------
+    #     GENsnx: GENsinex instance, orbital parameters to transform
+    #     GENref: GENsinex instance, reference parametrization; be carefull to choose a good reference
+    #     """
 
-        return GENnew
+    #     ##Check if H matrix is already computed
+    #     if GENsnx.H is None:
+    #         GENsnx.compute_H()
+
+    #     GENnew = GENsnx.copy() ##we create a new sinex instance for the modification
+
+    #     #####STEP 1 : orbital parameters > satellite positions#####
+    #     ##block In to keep non orbital parameters unchange
+    #     nnop = np.shape(GENnew.N)[0] - np.shape(GENnew.orb_param)[0] ##total numb. of param - numb. orbital param = numb. of non orbital param
+    #     In   = np.eye(nnop)
+
+    #     GENnew.N = block_diag(GENnew.H.T, In)@GENnew.N@block_diag(GENnew.H, In) ##Npp to Nrr, parameters to positions
+    #     GENnew.b = block_diag(GENnew.H.T, In)@GENnew.b
+
+    #     #####STEP 2 : change a priori orbit position to the reference prior (GENref)#####
+    #     dr0 = GENnew.r0[:, :3] - GENref.r0[:, :3] ##diff apriori
+    #     dr0 = dr0.flatten(order='C')
+
+    #     dx0 = np.zeros(np.shape(GENnew.N)[0])
+    #     dx0[GENnew.iorbp[0]:GENnew.iorbp[0]+len(dr0)] = dr0
+    #     GENnew.b += np.dot(GENnew.N, dx0) #GENnew.b + GENnew.N @(dx0.reshape(-1,1))
+
+    #     #####STEP 3 : satellite positions > orbital parameters, using C matrix of reference sinew (GENref)#####
+    #     GENnew.N = block_diag(GENref.C.T, In)@GENnew.N@block_diag(GENref.C, In) ##orbite positions to new orbital parameters
+    #     GENnew.b = block_diag(GENref.C.T, In)@GENnew.b
+
+    #     #####Final STEP : set index, orbital elements, change r0...####
+    #     ##set a priori orbital positions
+    #     GENnew.r0 = GENref.r0
+
+    #     ##set new parameters names
+    #     innop = np.setdiff1d(np.arange(len(GENnew.x0)), np.array(GENnew.iorbp)) ##index of non orbital parameters
+
+    #     newp = [GENref.param[i] for i in GENref.iorbp] ##new orbital parameters
+    #     oldp = [GENnew.param[i] for i in innop]        ##keep previous non orbital parameters
+    #     GENnew.param = newp + oldp
+
+    #     ##set new index
+    #     GENnew.set_par_ind()
+
+    #     ##change prior vector (change prior of new orbital elements)
+    #     new_x0 = GENref.x0[GENref.iorbp]
+    #     old_x0 = GENnew.x0[innop]
+    #     GENnew.x0 = np.concatenate((new_x0, old_x0))
+
+    #     ##change C matrix
+    #     GENnew.C = GENref.C
+
+    #     ##reset constrain matrix
+    #     GENnew.Nc = np.zeros(np.shape(GENnew.N))
+
+    #     ##number of parameters
+    #     GENnew.npar = np.shape(GENnew.N)[0]
+    #     GENnew.orb_param = GENref.orb_param ##new parametrization is given by the reference
+
+    #     return GENnew
 
 #####+ gérer les problèmes d'index + les npar     ##### ??    
 
