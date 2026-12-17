@@ -41,7 +41,7 @@ def combineNEQ(inputs, check_solns=True, return_neq=False, datum=None, crf_datum
                reduce_trans=False, clear_neq=True, quiet=False, out=sys.stdout):
 
     """
-    Combination of SINEX solutions
+    Combination of SINEX solutions at Normal Equation Level using common parameters
 
     Returns
     -------
@@ -112,3 +112,48 @@ def combineNEQ(inputs, check_solns=True, return_neq=False, datum=None, crf_datum
         # update arguments
 
     return GENcmb
+
+# Urs combiation procedure
+#----------------------------------
+def combineOrb(inputs, snxref): #to do: argument for weightening
+
+    """
+    Orbit Combination at Normal Equation Level (Hugentobler et al. - 2026)
+
+    Returns
+    -------
+    cmbNpp : sinex instance
+        Combined SINEX solution using orbit parameters as common parameters - orbit parameters
+    cmbNrr : sinex instance
+        Combined SINEX solution using orbit parameters as common parameters - satellite positions
+
+    Parameters
+    ----------
+    inputs : list
+        [File containing] list of input solutions, sinex instance : need to contain orbit parameters (not satellite positions)
+    """
+
+    # Preliminary test : check if sinex has orbital parameters (1 satellite)
+
+
+    # STEP 1 - transform Npp to Nrr; orbit parameters to satellite positions
+    neqNrr = []
+
+    for snx in inputs : 
+        snxNrr = snx.Npp2Nrr()
+        neqNrr.append(snxNrr)
+
+    # STEP 2 - change prior of all common parameters from ref
+    snxref_Nrr   = snxref.Npp2Nrr()
+    snxref_Nrr.x = snxref_Nrr.x0
+
+    for snxNrr in neqNrr:
+        snxNrr.prior2ref(snxref_Nrr)
+
+    # STEP 3 - stack normal equation (common and non-common parameters)
+    cmbNrr = combineNEQ(neqNrr)
+
+    # STEP 4 - transform back to orbit positions
+    cmbNpp = cmbNrr.Nrr2Npp(snxref)
+
+    return (cmbNpp, cmbNrr)
